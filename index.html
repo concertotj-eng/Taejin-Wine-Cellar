@@ -2974,6 +2974,7 @@ function render(){
         </div>
         <div class="row-meta">
           <div>🍾 ${qtyOverride!==undefined ? qtyOverride : qty(w)}병${qtyOverride!==undefined && qtyOverride!==qty(w) ? ` <span style="opacity:0.6;">/${qty(w)}</span>` : ''}</div>
+          <div class="sub">${escapeHtml(formatPriceRaw(w.price))||''}</div>
         </div>
         <button class="row-action" onclick="event.stopPropagation();openTasteLog('${w.id}', '${locKey||''}')" title="시음 기록하기">🍷</button>
       </div>`;
