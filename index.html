@@ -3558,7 +3558,7 @@ async function saveWineInfo(){
   data.createdAt = existing ? (existing.createdAt||Date.now()) : Date.now();
 
   await persistWine(data);
-  await syncPurchaseFromWine(data);
+  await syncPurchaseFromWine(data, existing); // existing = 저장 전 와인 기록 (바뀐 항목만 구매내역에 반영)
   closePanel();
   document.getElementById('searchInput').value = ''; // 검색어가 남아있으면 방금 저장한 와인이 필터링돼 안 보일 수 있어서 초기화
   colorFilter = null;
@@ -3772,23 +3772,45 @@ async function deleteTasting(){
   });
 }
 
-async function syncPurchaseFromWine(w){
+// 보유 와인 → 연동 구매내역('wine-<id>') 동기화
+// 안전 원칙: 이미 있는 구매내역은 통째로 덮어쓰지 않는다.
+//  - 이번 저장에서 '실제로 바뀐' 와인 항목만 구매내역에 반영한다 (prev = 저장 전 와인 기록).
+//  - 메모(note)와 그 밖의 구매내역 항목은 절대 건드리지 않는다.
+//  - 구매내역이 아직 없을 때만 새로 만든다.
+async function syncPurchaseFromWine(w, prev){
   const linkedId = 'wine-'+w.id;
-  const hasInfo = !!(w.price || w.purchasedate || w.purchaseplace);
-  if(!hasInfo){
-    return; // 가격/구매처/구매일 정보가 없으면 아무 것도 하지 않음 (기존 구매내역을 함부로 지우지 않음)
+  const totalQtyOf = (x)=> qty(x) + ((x && x.tastings && x.tastings.length)||0);
+  const existing = purchases.find(x=>x.id===linkedId) || null;
+
+  if(!existing){
+    const hasInfo = !!(w.price || w.purchasedate || w.purchaseplace);
+    if(!hasInfo) return; // 가격/구매처/구매일 정보가 없으면 새로 만들지 않음
+    const data = {
+      id: linkedId,
+      date: w.purchasedate || '',
+      store: w.purchaseplace || '',
+      name: w.name || '',
+      quantity: totalQtyOf(w) || 1,
+      unitprice: w.price || '',
+      note: '보유 와인 정보에서 자동 연동',
+      createdAt: w.createdAt || Date.now()
+    };
+    try{ await persistPurchase(data); }catch(e){ console.error('sync purchase error', e); }
+    return;
   }
-  const totalQty = qty(w) + ((w.tastings&&w.tastings.length)||0);
-  const data = {
-    id: linkedId,
-    date: w.purchasedate || '',
-    store: w.purchaseplace || '',
-    name: w.name || '',
-    quantity: totalQty || 1,
-    unitprice: w.price || '',
-    note: '보유 와인 정보에서 자동 연동',
-    createdAt: w.createdAt || Date.now()
-  };
+
+  // 저장 전 기록을 모르면 아무 것도 바꾸지 않음 (추측해서 덮어쓰지 않기)
+  if(!prev) return;
+
+  const changes = {};
+  if((w.purchasedate||'') !== (prev.purchasedate||'')) changes.date = w.purchasedate || '';
+  if((w.purchaseplace||'') !== (prev.purchaseplace||'')) changes.store = w.purchaseplace || '';
+  if((w.price||'') !== (prev.price||'')) changes.unitprice = w.price || '';
+  if((w.name||'') !== (prev.name||'')) changes.name = w.name || '';
+  if(totalQtyOf(w) !== totalQtyOf(prev)) changes.quantity = totalQtyOf(w) || 1;
+  if(Object.keys(changes).length === 0) return; // 바뀐 게 없으면 구매내역은 그대로
+
+  const data = Object.assign({}, existing, changes); // 메모 등 나머지 항목은 기존 값 유지
   try{ await persistPurchase(data); }catch(e){ console.error('sync purchase error', e); }
 }
 
