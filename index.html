@@ -2916,7 +2916,17 @@ function render(){
   wines.forEach(w=>{
     (w.tastings||[]).forEach(t=>{ tastedEntries.push({wine:w, tasting:t}); });
   });
-  tastedEntries.sort((a,b)=> (b.tasting.createdAt||0)-(a.tasting.createdAt||0));
+  // 시음 기록은 시음 날짜 최신순 (같은 날짜면 나중에 기록한 것 먼저, 날짜 없는 기록은 맨 뒤)
+  const tasteDateKey = (t)=> String(t.tastedate||'').replace(/\D/g,'').slice(0,8);
+  tastedEntries.sort((a,b)=>{
+    const da = tasteDateKey(a.tasting), db = tasteDateKey(b.tasting);
+    if(da !== db){
+      if(!da) return 1;
+      if(!db) return -1;
+      return db < da ? -1 : 1;
+    }
+    return (b.tasting.createdAt||0)-(a.tasting.createdAt||0);
+  });
 
   document.getElementById('countCellar').textContent = cellarAll.reduce((sum,w)=>sum+qty(w), 0);
   document.getElementById('countTasted').textContent = tastedEntries.length;
